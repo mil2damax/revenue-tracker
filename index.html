@@ -488,12 +488,12 @@ const EDGE_FN_URL = 'https://ltbjavxegskmhyjqpext.supabase.co/functions/v1/proce
 // Reconciliation (needs Business Track / PEP processor feed) and Reputation
 // (needs Medallia via the Stay platform) tabs stay hidden until those feeds
 // are built — see the CC-recon and Medallia ingestion work.
-const ALL_TABS = ['daily','accountability','reconciliation','reputation','housekeeping','ar','market'];
-const TAB_LABELS = { daily:'Daily', accountability:'Accountability', reconciliation:'Reconciliation', reputation:'Reputation', housekeeping:'HK', ar:'AR / Aging', market:'STR / Market' };
+const ALL_TABS = ['daily','revenue','accountability','reconciliation','reputation','housekeeping','ar','market'];
+const TAB_LABELS = { daily:'Daily', revenue:'Revenue', accountability:'Accountability', reconciliation:'Reconciliation', reputation:'Reputation', housekeeping:'HK', ar:'AR / Aging', market:'STR / Market' };
 const PROPS = {
   WKFCW:{ name:'Candlewood Suites Wake Forest', short:'Candlewood WF', pms:'HotelKey', active:true },
-  RDURM:{ name:'Tru by Hilton Wake Forest',     short:'Tru WF',        pms:'PEP',      active:true, tabs:['daily','accountability','housekeeping','ar','market'] },
-  RDUTT:{ name:'Home2 Suites Raleigh North',    short:'Home2 Raleigh', pms:'PEP',      active:true,  tabs:['daily','accountability','housekeeping','ar'] }
+  RDURM:{ name:'Tru by Hilton Wake Forest',     short:'Tru WF',        pms:'PEP',      active:true, tabs:['daily','revenue','accountability','housekeeping','ar','market'] },
+  RDUTT:{ name:'Home2 Suites Raleigh North',    short:'Home2 Raleigh', pms:'PEP',      active:true,  tabs:['daily','revenue','accountability','housekeeping','ar'] }
 };
 
 // Local-timezone date string (YYYY-MM-DD) — avoids the UTC-shift bug where
@@ -975,6 +975,7 @@ function renderView(view){
     S.currentDate=avail.length?avail[avail.length-1]:yesterday;
     body.innerHTML=buildDaily(); wireDaily(); renderDailyContent();
   }
+  else if(view==='revenue')     { body.innerHTML=buildRevenueView(); setTimeout(renderRevComparisonChart,60); }
   else if(view==='housekeeping'){ body.innerHTML=buildHK(); renderHKContent(vp()); }
   else if(view==='performance') { body.innerHTML=buildPerformance(); setTimeout(renderPerfCharts,100); }
   else if(view==='ar')          { body.innerHTML=buildAR(); }
@@ -1260,6 +1261,19 @@ function buildOwnerAR(){
   <div class="content">
     ${propSections}
     <div class="section-card"><div class="section-head"><div class="section-title">7-Day Trend</div></div><div style="padding:1.4rem">${buildARTrendTable()}</div></div>
+  </div>`;
+}
+// Manager-facing single-hotel Revenue tab. Reuses renderRevComparisonChart,
+// which only draws the canvases present in the DOM — here just this hotel's.
+function buildRevenueView(){
+  const code=vp(); const p=PROPS[code];
+  return `<div class="page-header"><div class="page-title">Revenue</div><div class="page-sub">${p?.short||code} · total revenue by month · 3-year comparison</div></div>
+  <div class="content">
+    <div class="section-card">
+      <div class="section-head"><div class="section-title">Revenue Comparison</div><div class="section-badge badge-info" id="revbadge-${code}"></div></div>
+      <div style="padding:1.2rem 1.2rem 1.5rem;height:340px;position:relative"><canvas id="revchart-${code}"></canvas></div>
+      <div id="revempty-${code}" style="display:none;padding:0 1.4rem 1.6rem;font-family:var(--mono);font-size:var(--fs-xs);color:var(--fog)">No monthly revenue loaded yet.</div>
+    </div>
   </div>`;
 }
 function buildOwnerOverview(){
