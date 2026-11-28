@@ -1263,46 +1263,53 @@ function buildOwnerAR(){
   </div>`;
 }
 function buildOwnerOverview(){
-  return `<div class="page-header"><div class="page-title">Owner Overview</div><div class="page-sub">Portfolio · all hotels</div></div>
-  <div class="content">
+  const hotels=Object.keys(PROPS).filter(p=>PROPS[p].active);
+  const cards=hotels.map(code=>`
     <div class="section-card">
-      <div class="section-head"><div class="section-title">Revenue Comparison</div><div class="section-badge badge-info" id="rev-cmp-badge"></div></div>
-      <div style="padding:1.3rem 1.3rem 1.6rem;height:360px;position:relative"><canvas id="chart-rev-cmp"></canvas></div>
-      <div id="rev-cmp-empty" style="display:none;padding:0 1.4rem 1.6rem;font-family:var(--mono);font-size:var(--fs-xs);color:var(--fog)">No monthly revenue loaded yet.</div>
-    </div>
-  </div>`;
+      <div class="section-head"><div class="section-title">${PROPS[code].short} <span style="color:var(--fog);font-weight:400;font-size:.85em">· ${code}</span></div><div class="section-badge badge-info" id="revbadge-${code}"></div></div>
+      <div style="padding:1.2rem 1.2rem 1.5rem;height:300px;position:relative"><canvas id="revchart-${code}"></canvas></div>
+      <div id="revempty-${code}" style="display:none;padding:0 1.4rem 1.6rem;font-family:var(--mono);font-size:var(--fs-xs);color:var(--fog)">No monthly revenue loaded yet.</div>
+    </div>`).join('');
+  return `<div class="page-header"><div class="page-title">Owner Overview</div><div class="page-sub">Total revenue by month · 3-year comparison · each hotel</div></div>
+  <div class="content">${cards}</div>`;
 }
-// Year-over-year room revenue by month. Portfolio total when viewing OWNER,
-// else the single hotel. Years auto-detected from loaded data (no hardcoding).
+// One box per hotel: year-over-year TOTAL revenue by month (room + misc; Tesla/EV
+// lives in a separate table, so it is not included). Last 3 years of loaded data;
+// year colors are consistent across all boxes for easy side-by-side comparison.
 function renderRevComparisonChart(){
-  const ctx=document.getElementById('chart-rev-cmp'); if(!ctx) return;
-  const scope=(S.mode && S.mode!=='OWNER') ? [S.mode] : Object.keys(PROPS).filter(p=>PROPS[p].active);
-  const rows=(S.monthly||[]).filter(r=>scope.includes(r.property) && r.period_start);
-  const badge=document.getElementById('rev-cmp-badge'), emptyEl=document.getElementById('rev-cmp-empty');
-  if(!rows.length){ if(emptyEl) emptyEl.style.display=''; if(badge) badge.textContent='No data'; return; }
-  // Collapse to one value per property+year+month (guards against any dupes), then sum across the scope.
-  const cell={};
-  rows.forEach(r=>{ const y=+r.period_start.slice(0,4), m=+r.period_start.slice(5,7); cell[r.property+'|'+y+'|'+m]=(r.room_revenue||0); });
-  const sum={};
-  Object.entries(cell).forEach(([k,v])=>{ const p=k.split('|'); sum[p[1]+'|'+p[2]]=(sum[p[1]+'|'+p[2]]||0)+v; });
-  const years=[...new Set(Object.keys(sum).map(k=>+k.split('|')[0]))].sort();
+  const hotels=Object.keys(PROPS).filter(p=>PROPS[p].active);
   const monthLabels=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const palette=['rgba(201,151,58,0.88)','rgba(59,130,246,0.78)','rgba(34,197,94,0.80)','rgba(180,83,9,0.80)'];
-  const datasets=years.map((y,i)=>({
-    label:String(y),
-    data:monthLabels.map((_,mi)=>{ const v=sum[y+'|'+(mi+1)]; return v==null?null:Math.round(v); }),
-    backgroundColor:palette[i%palette.length], borderRadius:3, maxBarThickness:34,
-  }));
-  if(S.charts.revCmp){ try{S.charts.revCmp.destroy()}catch(e){} }
-  S.charts.revCmp=new Chart(ctx,{type:'bar',data:{labels:monthLabels,datasets},options:{
-    responsive:true,maintainAspectRatio:false,
-    plugins:{legend:{labels:{font:{family:'DM Mono',size:11},color:'#2d3748'}},
-      tooltip:{callbacks:{label:c=>c.dataset.label+': $'+Math.round(c.parsed.y||0).toLocaleString()}}},
-    scales:{y:{ticks:{callback:v=>'$'+(v/1000).toFixed(0)+'k',font:{family:'DM Mono',size:10}},grid:{color:'#e2e0db'}},
-      x:{ticks:{font:{family:'DM Mono',size:10}},grid:{display:false}}}
-  }});
-  if(emptyEl) emptyEl.style.display='none';
-  if(badge) badge.textContent='Room revenue · '+(years.length>1?years[0]+'–'+years[years.length-1]:String(years[0]));
+  const palette=['rgba(201,151,58,0.88)','rgba(59,130,246,0.78)','rgba(34,197,94,0.80)'];
+  // Global last-3-years window + a shared year→color map so a given year is the same color everywhere.
+  const allYears=[...new Set((S.monthly||[]).filter(r=>r.period_start).map(r=>+r.period_start.slice(0,4)))].sort();
+  const years=allYears.slice(-3);
+  const yearColor={}; years.forEach((y,i)=>{ yearColor[y]=palette[i%palette.length]; });
+  hotels.forEach(code=>{
+    const ctx=document.getElementById('revchart-'+code); if(!ctx) return;
+    const badge=document.getElementById('revbadge-'+code), emptyEl=document.getElementById('revempty-'+code);
+    const rows=(S.monthly||[]).filter(r=>r.property===code && r.period_start);
+    if(!rows.length){ if(emptyEl) emptyEl.style.display=''; if(badge) badge.textContent='No data'; return; }
+    // One TOTAL-revenue value per year+month (last write wins, guards against dupes).
+    const cell={};
+    rows.forEach(r=>{ const y=+r.period_start.slice(0,4), m=+r.period_start.slice(5,7); cell[y+'|'+m]=(r.total_revenue||0); });
+    const datasets=years.map(y=>({
+      label:String(y),
+      data:monthLabels.map((_,mi)=>{ const v=cell[y+'|'+(mi+1)]; return v==null?null:Math.round(v); }),
+      backgroundColor:yearColor[y], borderRadius:3, maxBarThickness:30,
+    }));
+    const key='rev_'+code;
+    if(S.charts[key]){ try{S.charts[key].destroy()}catch(e){} }
+    S.charts[key]=new Chart(ctx,{type:'bar',data:{labels:monthLabels,datasets},options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{font:{family:'DM Mono',size:11},color:'#2d3748'}},
+        tooltip:{callbacks:{label:c=>c.dataset.label+': $'+Math.round(c.parsed.y||0).toLocaleString()}}},
+      scales:{y:{ticks:{callback:v=>'$'+(v/1000).toFixed(0)+'k',font:{family:'DM Mono',size:10}},grid:{color:'#e2e0db'}},
+        x:{ticks:{font:{family:'DM Mono',size:10}},grid:{display:false}}}
+    }});
+    if(emptyEl) emptyEl.style.display='none';
+    const hy=[...new Set(rows.map(r=>+r.period_start.slice(0,4)))].filter(y=>years.includes(y)).sort();
+    if(badge) badge.textContent='Total revenue · '+(hy.length>1?hy[0]+'–'+hy[hy.length-1]:String(hy[0]||''));
+  });
 }
 function buildOwnerPerf(){
   return `<div class="page-header"><div class="page-title">Performance — All Properties</div></div>
