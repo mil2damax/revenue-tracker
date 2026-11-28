@@ -898,7 +898,7 @@ function buildAppShell(){
   const viewingOverview=S.mode==='OWNER', propActive=S.mode!=='OWNER'&&PROPS[S.mode]?.active;
   // Sections for the current context.
   let sections;
-  if(viewingOverview) sections=[['owner-coming-soon','Overview']];
+  if(viewingOverview) sections=[['owner-overview','Overview']];
   else if(propActive){ const tabs=(PROPS[S.mode]?.tabs||ALL_TABS); sections=tabs.map(v=>[v,TAB_LABELS[v]]); }
   else sections=[['coming-soon','Overview']];
   // One consolidated dropdown (sections + admin) — identical on desktop and phone.
@@ -952,6 +952,7 @@ function renderView(view){
     if(!allowed.includes(view)) view='daily';
   }
   if(view==='owner-coming-soon') { body.innerHTML=`<div class="page-header"><div class="page-title">Owner View</div><div class="page-sub">Coming Soon</div></div><div class="content" style="display:flex;align-items:center;justify-content:center;min-height:60vh"><div style="text-align:center;max-width:420px"><div style="font-size:3rem;margin-bottom:1.5rem;opacity:.3">🏗</div><div style="font-family:var(--serif);font-size:1.75rem;color:var(--ink);margin-bottom:.75rem">Owner View Coming Soon</div><div style="font-family:var(--mono);font-size:.75rem;color:var(--fog);line-height:1.7">We're perfecting the operator views first.<br>The owner dashboard will be built once<br>all property-level views are finalized.</div></div></div>`; }
+  else if(view==='owner-overview')   { body.innerHTML=buildOwnerOverview(); setTimeout(renderRevComparisonChart,60); }
   else if(view==='owner-summary')    { body.innerHTML=buildOwnerSummary(); wireOwnerSummary(); }
   else if(view==='owner-ar')    { body.innerHTML=buildOwnerAR(); }
   else if(view==='owner-performance') { body.innerHTML=buildOwnerPerf(); setTimeout(renderOwnerPerfChart,100); }
@@ -1260,6 +1261,48 @@ function buildOwnerAR(){
     ${propSections}
     <div class="section-card"><div class="section-head"><div class="section-title">7-Day Trend</div></div><div style="padding:1.4rem">${buildARTrendTable()}</div></div>
   </div>`;
+}
+function buildOwnerOverview(){
+  return `<div class="page-header"><div class="page-title">Owner Overview</div><div class="page-sub">Portfolio · all hotels</div></div>
+  <div class="content">
+    <div class="section-card">
+      <div class="section-head"><div class="section-title">Revenue Comparison</div><div class="section-badge badge-info" id="rev-cmp-badge"></div></div>
+      <div style="padding:1.3rem 1.3rem 1.6rem;height:360px;position:relative"><canvas id="chart-rev-cmp"></canvas></div>
+      <div id="rev-cmp-empty" style="display:none;padding:0 1.4rem 1.6rem;font-family:var(--mono);font-size:var(--fs-xs);color:var(--fog)">No monthly revenue loaded yet.</div>
+    </div>
+  </div>`;
+}
+// Year-over-year room revenue by month. Portfolio total when viewing OWNER,
+// else the single hotel. Years auto-detected from loaded data (no hardcoding).
+function renderRevComparisonChart(){
+  const ctx=document.getElementById('chart-rev-cmp'); if(!ctx) return;
+  const scope=(S.mode && S.mode!=='OWNER') ? [S.mode] : Object.keys(PROPS).filter(p=>PROPS[p].active);
+  const rows=(S.monthly||[]).filter(r=>scope.includes(r.property) && r.period_start);
+  const badge=document.getElementById('rev-cmp-badge'), emptyEl=document.getElementById('rev-cmp-empty');
+  if(!rows.length){ if(emptyEl) emptyEl.style.display=''; if(badge) badge.textContent='No data'; return; }
+  // Collapse to one value per property+year+month (guards against any dupes), then sum across the scope.
+  const cell={};
+  rows.forEach(r=>{ const y=+r.period_start.slice(0,4), m=+r.period_start.slice(5,7); cell[r.property+'|'+y+'|'+m]=(r.room_revenue||0); });
+  const sum={};
+  Object.entries(cell).forEach(([k,v])=>{ const p=k.split('|'); sum[p[1]+'|'+p[2]]=(sum[p[1]+'|'+p[2]]||0)+v; });
+  const years=[...new Set(Object.keys(sum).map(k=>+k.split('|')[0]))].sort();
+  const monthLabels=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const palette=['rgba(201,151,58,0.88)','rgba(59,130,246,0.78)','rgba(34,197,94,0.80)','rgba(180,83,9,0.80)'];
+  const datasets=years.map((y,i)=>({
+    label:String(y),
+    data:monthLabels.map((_,mi)=>{ const v=sum[y+'|'+(mi+1)]; return v==null?null:Math.round(v); }),
+    backgroundColor:palette[i%palette.length], borderRadius:3, maxBarThickness:34,
+  }));
+  if(S.charts.revCmp){ try{S.charts.revCmp.destroy()}catch(e){} }
+  S.charts.revCmp=new Chart(ctx,{type:'bar',data:{labels:monthLabels,datasets},options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{font:{family:'DM Mono',size:11},color:'#2d3748'}},
+      tooltip:{callbacks:{label:c=>c.dataset.label+': $'+Math.round(c.parsed.y||0).toLocaleString()}}},
+    scales:{y:{ticks:{callback:v=>'$'+(v/1000).toFixed(0)+'k',font:{family:'DM Mono',size:10}},grid:{color:'#e2e0db'}},
+      x:{ticks:{font:{family:'DM Mono',size:10}},grid:{display:false}}}
+  }});
+  if(emptyEl) emptyEl.style.display='none';
+  if(badge) badge.textContent='Room revenue · '+(years.length>1?years[0]+'–'+years[years.length-1]:String(years[0]));
 }
 function buildOwnerPerf(){
   return `<div class="page-header"><div class="page-title">Performance — All Properties</div></div>
