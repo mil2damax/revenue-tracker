@@ -488,12 +488,12 @@ const EDGE_FN_URL = 'https://ltbjavxegskmhyjqpext.supabase.co/functions/v1/proce
 // Reconciliation (needs Business Track / PEP processor feed) and Reputation
 // (needs Medallia via the Stay platform) tabs stay hidden until those feeds
 // are built — see the CC-recon and Medallia ingestion work.
-const ALL_TABS = ['daily','revenue','accountability','reconciliation','reputation','housekeeping','ar','market'];
-const TAB_LABELS = { daily:'Daily', revenue:'Revenue', accountability:'Accountability', reconciliation:'Reconciliation', reputation:'Reputation', housekeeping:'HK', ar:'AR / Aging', market:'STR / Market' };
+const ALL_TABS = ['daily','accountability','reconciliation','reputation','housekeeping','ar','market'];
+const TAB_LABELS = { daily:'Daily', accountability:'Accountability', reconciliation:'Reconciliation', reputation:'Reputation', housekeeping:'HK', ar:'AR / Aging', market:'STR / Market' };
 const PROPS = {
   WKFCW:{ name:'Candlewood Suites Wake Forest', short:'Candlewood WF', pms:'HotelKey', active:true },
-  RDURM:{ name:'Tru by Hilton Wake Forest',     short:'Tru WF',        pms:'PEP',      active:true, tabs:['daily','revenue','accountability','housekeeping','ar','market'] },
-  RDUTT:{ name:'Home2 Suites Raleigh North',    short:'Home2 Raleigh', pms:'PEP',      active:true,  tabs:['daily','revenue','accountability','housekeeping','ar'] }
+  RDURM:{ name:'Tru by Hilton Wake Forest',     short:'Tru WF',        pms:'PEP',      active:true, tabs:['daily','accountability','housekeeping','ar','market'] },
+  RDUTT:{ name:'Home2 Suites Raleigh North',    short:'Home2 Raleigh', pms:'PEP',      active:true,  tabs:['daily','accountability','housekeeping','ar'] }
 };
 
 // Local-timezone date string (YYYY-MM-DD) — avoids the UTC-shift bug where
@@ -975,7 +975,6 @@ function renderView(view){
     S.currentDate=avail.length?avail[avail.length-1]:yesterday;
     body.innerHTML=buildDaily(); wireDaily(); renderDailyContent();
   }
-  else if(view==='revenue')     { body.innerHTML=buildRevenueView(); setTimeout(renderRevComparisonChart,60); }
   else if(view==='housekeeping'){ body.innerHTML=buildHK(); renderHKContent(vp()); }
   else if(view==='performance') { body.innerHTML=buildPerformance(); setTimeout(renderPerfCharts,100); }
   else if(view==='ar')          { body.innerHTML=buildAR(); }
@@ -1263,19 +1262,6 @@ function buildOwnerAR(){
     <div class="section-card"><div class="section-head"><div class="section-title">7-Day Trend</div></div><div style="padding:1.4rem">${buildARTrendTable()}</div></div>
   </div>`;
 }
-// Manager-facing single-hotel Revenue tab. Reuses renderRevComparisonChart,
-// which only draws the canvases present in the DOM — here just this hotel's.
-function buildRevenueView(){
-  const code=vp(); const p=PROPS[code];
-  return `<div class="page-header"><div class="page-title">Revenue</div><div class="page-sub">${p?.short||code} · total revenue by month · 3-year comparison</div></div>
-  <div class="content">
-    <div class="section-card">
-      <div class="section-head"><div class="section-title">Revenue Comparison</div><div class="section-badge badge-info" id="revbadge-${code}"></div></div>
-      <div style="padding:1.2rem 1.2rem 1.5rem;height:340px;position:relative"><canvas id="revchart-${code}"></canvas></div>
-      <div id="revempty-${code}" style="display:none;padding:0 1.4rem 1.6rem;font-family:var(--mono);font-size:var(--fs-xs);color:var(--fog)">No monthly revenue loaded yet.</div>
-    </div>
-  </div>`;
-}
 function buildOwnerOverview(){
   const hotels=Object.keys(PROPS).filter(p=>PROPS[p].active);
   const cards=hotels.map(code=>`
@@ -1500,6 +1486,11 @@ function buildDaily(){
       <div class="section-card"><div class="section-head"><div class="section-title">Month to Date</div><div class="section-badge badge-info" id="mtd-badge">—</div></div><div id="mtd-body">${loading()}</div></div>
       <div class="section-card"><div class="section-head"><div class="section-title">Year to Date</div><div class="section-badge badge-info" id="ytd-badge">—</div></div><div id="ytd-body">${loading()}</div></div>
     </div>
+    <div class="section-card">
+      <div class="section-head"><div class="section-title">Revenue Comparison</div><div class="section-badge badge-info" id="revbadge-${vp()}"></div></div>
+      <div style="padding:1.2rem 1.2rem 1.5rem;height:320px;position:relative"><canvas id="revchart-${vp()}"></canvas></div>
+      <div id="revempty-${vp()}" style="display:none;padding:0 1.4rem 1.6rem;font-family:var(--mono);font-size:var(--fs-xs);color:var(--fog)">No monthly revenue loaded yet.</div>
+    </div>
     <div class="section-card"><div class="section-head"><div class="section-title">In-House Guest Balances</div><div style="display:flex;align-items:center;gap:.6rem"><select id="ih-date-sel" style="font-family:var(--mono);font-size:.72rem;background:var(--ink2);color:var(--fog);border:1px solid rgba(255,255,255,.12);border-radius:5px;padding:.2rem .5rem;cursor:pointer"></select><div class="section-badge badge-info" id="ih-badge">—</div></div></div><div id="ih-body">${loading()}</div></div>
   </div>`;
 }
@@ -1508,6 +1499,8 @@ function wireDaily(){
   document.getElementById('d-prev').addEventListener('click',()=>{ const d=new Date(S.currentDate+'T00:00:00'); d.setDate(d.getDate()-1); S.currentDate=localISODate(d); document.getElementById('d-label').textContent=fmtDate(S.currentDate); renderDailyContent(); });
   document.getElementById('d-next').addEventListener('click',()=>{ const d=new Date(S.currentDate+'T00:00:00'); d.setDate(d.getDate()+1); S.currentDate=localISODate(d); document.getElementById('d-label').textContent=fmtDate(S.currentDate); renderDailyContent(); });
   document.getElementById('d-today').addEventListener('click',()=>{ const yesterday=localYesterday(); const avail=Object.keys(S.daily).filter(k=>k.startsWith(vp()+'_')).map(k=>k.split('_')[1]).filter(d=>d<=yesterday).sort(); S.currentDate=avail.length?avail[avail.length-1]:yesterday; document.getElementById('d-label').textContent=fmtDate(S.currentDate); renderDailyContent(); });
+  // 3-year total-revenue comparison for this hotel (renders once; not date-dependent)
+  setTimeout(renderRevComparisonChart,60);
 }
 function renderDailyContent(){
   const d=S.currentDate, prop=vp(), row=dailyRow(d,prop);
