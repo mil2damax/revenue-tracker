@@ -1529,16 +1529,18 @@ function renderDailyContent(){
   const yrNum=Number(yr), moNum=Number(mo), dayNum=Number(d.slice(8,10));
   const moShort=new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short'});
   const curMonthRow=S.monthly.find(r=>r.property===prop&&r.period_start===`${yr}-${mo}-01`);
-  // Per-day KPI cards show no LY: the night-audit source has no same-day last-year
-  // figure (only LY-M-T-D / LY-T-D columns), and comparing one day to a month-to-date
-  // LY total is misleading. LY lives in the MTD / YTD sections below, where it matches.
+  // Per-day KPI cards carry a real same-day LY line, shown BLANK for now. The
+  // night-audit source has no same-day last-year figure, so daily_revenue.ly_* is
+  // null today (→ "LY: —"). We deliberately show the empty LY slot rather than a
+  // misleading proxy. From 2027 it auto-fills: this year's daily rows become next
+  // year's same-day LY (backfill daily_revenue.ly_* from the prior-year date).
   if(row){
     document.getElementById('d-kpis').innerHTML=`
-      <div class="kpi-card gold"><div class="kpi-label">Occupancy</div><div class="kpi-value">${fmtPct(row.occ_pct)}</div></div>
-      <div class="kpi-card green"><div class="kpi-label">ADR</div><div class="kpi-value">${fmt$(row.adr)}</div></div>
-      <div class="kpi-card blue"><div class="kpi-label">RevPAR</div><div class="kpi-value">${fmt$(row.revpar)}</div><div class="kpi-meta">${fmtN(row.rooms_sold)} / ${fmtN(row.rooms_available)} rooms</div></div>
-      <div class="kpi-card gold"><div class="kpi-label">Room Revenue</div><div class="kpi-value">${fmt$(row.room_revenue)}</div></div>
-      <div class="kpi-card amber" id="misc-kpi" style="cursor:pointer" title="Click to expand detail"><div class="kpi-label">Misc Revenue <span style="font-size:.55rem;opacity:.6">▼ detail</span></div><div class="kpi-value">${fmt$(row.misc_revenue)}</div><div class="kpi-meta">Day total rev: ${fmt$(row.total_revenue)}</div></div>
+      <div class="kpi-card gold"><div class="kpi-label">Occupancy</div><div class="kpi-value">${fmtPct(row.occ_pct)}</div><div class="kpi-meta">LY: ${fmtPct(row.ly_occ_pct)}</div></div>
+      <div class="kpi-card green"><div class="kpi-label">ADR</div><div class="kpi-value">${fmt$(row.adr)}</div><div class="kpi-meta">LY: ${fmt$(row.ly_adr)}</div></div>
+      <div class="kpi-card blue"><div class="kpi-label">RevPAR</div><div class="kpi-value">${fmt$(row.revpar)}</div><div class="kpi-meta">${fmtN(row.rooms_sold)} / ${fmtN(row.rooms_available)} rooms</div><div class="kpi-meta">LY: ${fmt$(row.ly_revpar)}</div></div>
+      <div class="kpi-card gold"><div class="kpi-label">Room Revenue</div><div class="kpi-value">${fmt$(row.room_revenue)}</div><div class="kpi-meta">LY: ${fmt$(row.ly_room_revenue)}</div></div>
+      <div class="kpi-card amber" id="misc-kpi" style="cursor:pointer" title="Click to expand detail"><div class="kpi-label">Misc Revenue <span style="font-size:.55rem;opacity:.6">▼ detail</span></div><div class="kpi-value">${fmt$(row.misc_revenue)}</div><div class="kpi-meta">LY: ${fmt$(row.ly_misc_revenue)}</div></div>
       ${evLast?`<div class="kpi-card green" id="ev-kpi" style="cursor:pointer" title="Click for monthly detail"><div class="kpi-label">EV Charging <span style="font-size:.55rem;opacity:.6">▼ detail</span></div><div class="kpi-value">${fmt$(evLast.net_revenue)}</div><div class="kpi-meta">${fmtMonth(evLast.period_start)} net · ${fmtN(Math.round(evLast.kwh))} kWh</div></div>`:''}
       ${(row.rooms_ooo!=null||row.no_shows!=null)?`
       <div style="grid-column:1/-1;font-family:var(--sans);font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--fog-strong);padding:.25rem 0 0;border-top:1px solid var(--border)">Room Inventory &amp; Activity</div>
