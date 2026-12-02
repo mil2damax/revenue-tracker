@@ -1525,13 +1525,21 @@ function renderDailyContent(){
   if(!alerts.length) alerts.push(`<div class="alert-chip ok">✓ No flags for this date</div>`);
   document.getElementById('d-alerts').innerHTML=alerts.join('');
   document.getElementById('d-src').textContent=row?'Source: HotelKey Daily':'';
+  const [yr,mo]=d.split('-');
+  const yrNum=Number(yr), moNum=Number(mo), dayNum=Number(d.slice(8,10));
+  const moShort=new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short'});
+  const curMonthRow=S.monthly.find(r=>r.property===prop&&r.period_start===`${yr}-${mo}-01`);
+  // LY month-to-date proxy for the per-day KPI cards. The night-audit source reports
+  // last-year only as MTD/YTD (never per calendar day), so daily_revenue.ly_* is always
+  // null — we surface the month's LY-M-T-D figure instead, clearly labeled "LY MTD".
+  const lyMtd=(field,fmtFn)=>(curMonthRow&&curMonthRow[field]!=null)?`<div class="kpi-meta">LY MTD: ${fmtFn(curMonthRow[field])}</div>`:'';
   if(row){
     document.getElementById('d-kpis').innerHTML=`
-      <div class="kpi-card gold"><div class="kpi-label">Occupancy</div><div class="kpi-value">${fmtPct(row.occ_pct)}</div>${deltaChip(row.occ_pct,row.ly_occ_pct)}<div class="kpi-meta">LY: ${fmtPct(row.ly_occ_pct)}</div></div>
-      <div class="kpi-card green"><div class="kpi-label">ADR</div><div class="kpi-value">${fmt$(row.adr)}</div>${deltaChip(row.adr,row.ly_adr)}<div class="kpi-meta">LY: ${fmt$(row.ly_adr)}</div></div>
-      <div class="kpi-card blue"><div class="kpi-label">RevPAR</div><div class="kpi-value">${fmt$(row.revpar)}</div><div class="kpi-meta">${fmtN(row.rooms_sold)} / ${fmtN(row.rooms_available)} rooms</div></div>
-      <div class="kpi-card gold"><div class="kpi-label">Room Revenue</div><div class="kpi-value">${fmt$(row.room_revenue)}</div>${deltaChip(row.room_revenue,row.ly_room_revenue)}<div class="kpi-meta">LY: ${fmt$(row.ly_room_revenue)}</div></div>
-      <div class="kpi-card amber" id="misc-kpi" style="cursor:pointer" title="Click to expand detail"><div class="kpi-label">Misc Revenue <span style="font-size:.55rem;opacity:.6">▼ detail</span></div><div class="kpi-value">${fmt$(row.misc_revenue)}</div><div class="kpi-meta">Total: ${fmt$(row.total_revenue)}</div></div>
+      <div class="kpi-card gold"><div class="kpi-label">Occupancy</div><div class="kpi-value">${fmtPct(row.occ_pct)}</div>${lyMtd('ly_mtd_occ_pct',fmtPct)}</div>
+      <div class="kpi-card green"><div class="kpi-label">ADR</div><div class="kpi-value">${fmt$(row.adr)}</div>${lyMtd('ly_mtd_adr',fmt$)}</div>
+      <div class="kpi-card blue"><div class="kpi-label">RevPAR</div><div class="kpi-value">${fmt$(row.revpar)}</div><div class="kpi-meta">${fmtN(row.rooms_sold)} / ${fmtN(row.rooms_available)} rooms</div>${lyMtd('ly_mtd_revpar',fmt$)}</div>
+      <div class="kpi-card gold"><div class="kpi-label">Room Revenue</div><div class="kpi-value">${fmt$(row.room_revenue)}</div>${lyMtd('ly_mtd_room_revenue',fmt$)}</div>
+      <div class="kpi-card amber" id="misc-kpi" style="cursor:pointer" title="Click to expand detail"><div class="kpi-label">Misc Revenue <span style="font-size:.55rem;opacity:.6">▼ detail</span></div><div class="kpi-value">${fmt$(row.misc_revenue)}</div><div class="kpi-meta">Total: ${fmt$(row.total_revenue)}</div>${lyMtd('ly_mtd_misc_revenue',fmt$)}</div>
       ${evLast?`<div class="kpi-card green" id="ev-kpi" style="cursor:pointer" title="Click for monthly detail"><div class="kpi-label">EV Charging <span style="font-size:.55rem;opacity:.6">▼ detail</span></div><div class="kpi-value">${fmt$(evLast.net_revenue)}</div><div class="kpi-meta">${fmtMonth(evLast.period_start)} net · ${fmtN(Math.round(evLast.kwh))} kWh</div></div>`:''}
       ${(row.rooms_ooo!=null||row.no_shows!=null)?`
       <div style="grid-column:1/-1;font-family:var(--sans);font-size:var(--fs-xs);letter-spacing:.08em;text-transform:uppercase;color:var(--fog-strong);padding:.25rem 0 0;border-top:1px solid var(--border)">Room Inventory &amp; Activity</div>
@@ -1545,10 +1553,6 @@ function renderDailyContent(){
   } else {
     document.getElementById('d-kpis').innerHTML=`<div style="grid-column:1/-1">${empty('No data for '+fmtDate(d),'Upload the Hotel Statistics report for this date')}</div>`;
   }
-  const [yr,mo]=d.split('-');
-  const yrNum=Number(yr), moNum=Number(mo), dayNum=Number(d.slice(8,10));
-  const moShort=new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short'});
-  const curMonthRow=S.monthly.find(r=>r.property===prop&&r.period_start===`${yr}-${mo}-01`);
 
   // MTD follows the SELECTED date: sum the daily uploads for this month through
   // that day, so browsing past dates shows the totals as they stood then.
