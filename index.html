@@ -1562,7 +1562,7 @@ function renderDailyContent(){
   const mtdDays=Object.values(S.daily).filter(r=>r.property===prop&&r.date.startsWith(`${yr}-${mo}`)&&r.date<=d);
   const missingDays=[]; for(let i=1;i<=dayNum;i++){ const dd=`${yr}-${mo}-${String(i).padStart(2,'0')}`; if(!mtdDays.some(r=>r.date===dd)) missingDays.push(dd); }
   const gapRow=missingDays.length?`<tr><td colspan="2" style="font-size:.68rem;color:var(--amber)">⚠ ${missingDays.length} day${missingDays.length>1?'s':''} missing from uploads (${missingDays.map(x=>moShort+' '+Number(x.slice(8))).join(', ')}) — totals exclude ${missingDays.length>1?'them':'it'}</td></tr>`:'';
-  let mtdRev=null, mtdTot=null, lyMtdRev=null, lyMtdTot=null, mtdOccVal=null;
+  let mtdRev=null, mtdTot=null, lyMtdRev=null, lyMtdTot=null, mtdOccVal=null, lyYtdMiscVal=null;
   // HotelKey's LY-M-T-D figure covers "month-to-date through the LATEST report"
   // — there is no per-day LY history to rebuild the window for earlier dates,
   // so LY comparisons are shown only when viewing the latest reported date.
@@ -1611,6 +1611,7 @@ function renderDailyContent(){
     const lyYtdRev=lyYtdFromReport?round2c(curMonthRow.ly_ytd_room_revenue):round2c(lyYtdMonthly.reduce((s,r)=>s+(r.room_revenue||0),0)+(lyMtdRev||0));
     const lyYtdTot=lyYtdFromReport?round2c(curMonthRow.ly_ytd_total_revenue||0):round2c(lyYtdMonthly.reduce((s,r)=>s+(r.total_revenue||0),0)+(lyMtdTot||0));
     const lyYtdOK = lyYtdFromReport || (lyYtdRev>0 && hasPriorMonths);
+    lyYtdMiscVal = lyYtdOK ? round2c(lyYtdTot - lyYtdRev) : null;  // LY YTD misc = LY total − LY room (misc has no own LY column)
     document.getElementById('ytd-badge').textContent=`Jan 1 – ${fmtDate(d)}`;
     // LY YTD needs the LY same-days month portion, which only exists for the
     // latest reported date (see MTD note above) — hide it for earlier dates
@@ -1649,8 +1650,16 @@ function renderDailyContent(){
     const allMisc=S.lineItems.filter(r=>r.property===prop&&r.date===d&&r.section==='Misc Revenue');
     if(allMisc.length){
       miscKpi.onclick=()=>{
+        const totToday=allMisc.reduce((s,r)=>s+(r.actual_today||0),0);
+        const totMtd=allMisc.reduce((s,r)=>s+(r.mtd||0),0);
+        const totYtd=allMisc.reduce((s,r)=>s+(r.ytd||0),0);
+        // LY misc, shown only on the latest reported date (same-window rule). LY MTD misc
+        // is the stored column; LY YTD misc = property-aware LY total − LY room (above).
+        const lyMtdMisc=(isLatestSnap&&curMonthRow&&curMonthRow.ly_mtd_misc_revenue!=null)?curMonthRow.ly_mtd_misc_revenue:null;
+        const lyYtdMisc=isLatestSnap?lyYtdMiscVal:null;
+        const showLY=(lyMtdMisc!=null||lyYtdMisc!=null);
         document.getElementById('daily-modal-title').textContent=`Misc Revenue — ${fmtDate(d)}`;
-        document.getElementById('daily-modal-body').innerHTML=`<div class="tbl-wrap"><table class="data-table"><thead><tr><th>Category</th><th class="r">Today</th><th class="r">MTD</th><th class="r">YTD</th></tr></thead><tbody>${allMisc.filter(r=>(r.actual_today||0)!==0||(r.mtd||0)!==0||(r.ytd||0)!==0).sort((a,b)=>(b.actual_today||0)-(a.actual_today||0)).map(r=>`<tr><td style="font-size:.82rem">${r.label||'—'}</td><td class="r mono" style="${(r.actual_today||0)>0?'font-weight:600':'color:var(--fog)'}">${(r.actual_today||0)!==0?fmt$(r.actual_today):'—'}</td><td class="r mono">${(r.mtd||0)!==0?fmt$(r.mtd):'—'}</td><td class="r mono" style="color:var(--fog)">${(r.ytd||0)!==0?fmt$(r.ytd):'—'}</td></tr>`).join('')}</tbody><tfoot><tr class="tot"><td>Total</td><td class="r">${fmt$(allMisc.reduce((s,r)=>s+(r.actual_today||0),0))}</td><td class="r">${fmt$(allMisc.reduce((s,r)=>s+(r.mtd||0),0))}</td><td class="r" style="color:var(--fog)">${fmt$(allMisc.reduce((s,r)=>s+(r.ytd||0),0))}</td></tr></tfoot></table></div>`;
+        document.getElementById('daily-modal-body').innerHTML=`<div class="tbl-wrap"><table class="data-table"><thead><tr><th>Category</th><th class="r">Today</th><th class="r">MTD</th><th class="r">YTD</th></tr></thead><tbody>${allMisc.filter(r=>(r.actual_today||0)!==0||(r.mtd||0)!==0||(r.ytd||0)!==0).sort((a,b)=>(b.actual_today||0)-(a.actual_today||0)).map(r=>`<tr><td style="font-size:.82rem">${r.label||'—'}</td><td class="r mono" style="${(r.actual_today||0)>0?'font-weight:600':'color:var(--fog)'}">${(r.actual_today||0)!==0?fmt$(r.actual_today):'—'}</td><td class="r mono">${(r.mtd||0)!==0?fmt$(r.mtd):'—'}</td><td class="r mono" style="color:var(--fog)">${(r.ytd||0)!==0?fmt$(r.ytd):'—'}</td></tr>`).join('')}</tbody><tfoot><tr class="tot"><td>Total</td><td class="r">${fmt$(totToday)}</td><td class="r">${fmt$(totMtd)}</td><td class="r" style="color:var(--fog)">${fmt$(totYtd)}</td></tr>${showLY?`<tr style="color:var(--fog)"><td style="font-size:.78rem">Last Year <span style="font-size:.7rem">(same window · from PMS)</span></td><td class="r mono">—</td><td class="r mono">${lyMtdMisc!=null?`${fmt$(lyMtdMisc)} ${deltaChip(totMtd,lyMtdMisc)}`:'—'}</td><td class="r mono">${lyYtdMisc!=null?`${fmt$(lyYtdMisc)} ${deltaChip(totYtd,lyYtdMisc)}`:'—'}</td></tr>`:''}</tfoot></table>${showLY?'':`<div style="padding:.6rem 1rem;font-size:.68rem;color:var(--fog)">LY comparison shows on the latest reported date.</div>`}</div>`;
         document.getElementById('daily-modal').style.display='flex';
       };
     } else { miscKpi.style.cursor='default'; }
